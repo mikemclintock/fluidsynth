@@ -655,7 +655,16 @@ fluid_midi_file_read_event(fluid_midi_file *mf, fluid_track_t *track)
         return FLUID_FAILED;
     }
 
-    mf->dtime += mf->varlen;
+    /* Meta/SysEx events that store no event do not reset dtime, so a
+     * crafted file can accumulate it past the range of a signed int
+     * (and eventually past UINT_MAX, which evt->dtime cannot hold). */
+    if((unsigned int)mf->varlen > UINT_MAX - mf->dtime)
+    {
+        FLUID_LOG(FLUID_ERR, "Delta-time overflow in MIDI file");
+        return FLUID_FAILED;
+    }
+
+    mf->dtime += (unsigned int)mf->varlen;
 
     /* read the status byte */
     status = fluid_midi_file_getc(mf);
@@ -1517,16 +1526,23 @@ fluid_track_set_name(fluid_track_t *track, char *name)
 int
 fluid_track_get_duration(fluid_track_t *track)
 {
-    int time = 0;
+    unsigned int time = 0;
     fluid_midi_event_t *evt = track->first;
 
     while(evt != NULL)
     {
+        /* Saturate: the public API returns int, but a track may
+         * legitimately contain more than INT_MAX ticks in total. */
+        if(evt->dtime > (unsigned int)INT_MAX - time)
+        {
+            return INT_MAX;
+        }
+
         time += evt->dtime;
         evt = evt->next;
     }
 
-    return time;
+    return (int)time;
 }
 
 /*

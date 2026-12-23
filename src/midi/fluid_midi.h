@@ -370,7 +370,7 @@ typedef struct
     int trackpos;
     int eot;
     int varlen;
-    int dtime;
+    unsigned int dtime; /* accumulated delta-time, matches fluid_midi_event_t */
 } fluid_midi_file;
 
 
